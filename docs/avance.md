@@ -1,0 +1,3 @@
+# Fase 01 — Genesis Identity
+
+Implementados: identidad inicial, API /api/genesis, /api/config, configuración pública CA/X, cuenta atrás sincronizada con reloj monotónico, estado pendiente al llegar a cero. Se conserva la aplicación anterior. Variables: GENESIS_TARGET_UTC (2027-01-01T00:00:00Z), GENESIS_EVENT_ENABLED (false desactiva), TOKEN_CONTRACT_ADDRESS, X_PROFILE_URL. La validación CA es estructural, no verifica mint on-chain. No existe bloque propio ni persistencia de evento todavía. Pruebas añadidas, ejecución pendiente. Three.js, recursos AAA, QA visual, Phantom móvil y preview pendientes. No modificar main sin autorización.
