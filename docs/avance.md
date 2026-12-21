@@ -4,3 +4,6 @@ Implementados: identidad inicial, API /api/genesis, /api/config, configuración 
 
 ## Ampliación
 Timeline sincronizada con API, Three.js 0.170.0 desde CDN fijado, escena procedural PBR, fallback Canvas, emblema SVG 3840×2160, enlace Phantom móvil y accountChanged. Pendiente comprobar CDN, WebGL, rendimiento, capturas, wallet en dispositivo real y pruebas automatizadas. No se certifica calidad AAA. No se ha modificado main.
+
+## Fase 02 inicial
+Motor testnet aislado, SHA256d, Merkle con separación de dominios, cabecera binaria big endian, PoW síncrono acotado para pruebas locales, validación de enlaces, manifiesto no sellado, API lectura y migración inicial no aplicada. Sin minería pública ni génesis oficial. Pendientes workers, firmas, pruebas Merkle, PostgreSQL conectado, scheduler, mempool, SSE, CLI, QA y preview. Pruebas añadidas no ejecutadas. No modificar main.

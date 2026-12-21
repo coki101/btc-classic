@@ -1,0 +1,1 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {merkleProof,verifyProof} from '../protocol.mjs';test('odd leaf proofs',()=>{for(let i=0;i<3;i++){const p=merkleProof(['a','b','c'],i);assert.ok(verifyProof(p.id,p.root,p.proof));assert.equal(verifyProof('0'.repeat(64),p.root,p.proof),false);}});
