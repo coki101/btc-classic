@@ -1,0 +1,3 @@
+# BTC Classic — Genesis Nexus V4 Alpha 1
+
+Node 22: `npm test` then `npm start`. Open http://localhost:8080/#mining. The header verifier checks the encoded target only, not full consensus. The Node HTTP backend is dependency-free. Fastify, PostgreSQL, Bitcoin Core Regtest, NFT minting, AI and Three.js are not implemented. Pixel art and gallery use local browser storage. Public APIs may fail due to CORS, outages or rate limits. Phantom requires HTTPS or localhost. Configure CA and X in config.js; address syntax alone does not verify a mint. No browser E2E tests completed. Legacy landing remains in the original local archive; this transfer prioritizes the current application.
