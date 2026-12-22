@@ -1,7 +1,7 @@
 name: Genesis visual QA
 on:
   push:
-    branches: [genesis-2027, main]
+    branches: [genesis-2027, main, phase-01-stateless]
   workflow_dispatch:
 jobs:
   visual:
