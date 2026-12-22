@@ -26,3 +26,24 @@ footer{padding-block:10px}
 @media(max-width:1099px){header{height:auto;min-height:64px;flex-wrap:wrap;padding-block:12px}}
 @media(max-width:900px){.hero{grid-template-columns:1fr;padding-top:24px}.visual #core{height:clamp(240px,55vw,420px)}.timeline{justify-content:flex-start}.workspace-label{margin-top:20px}}
 @media(max-width:480px){header,main,footer{padding-inline:16px}.hero h1{font-size:clamp(36px,10vw,50px)}.hero .actions{gap:8px}.metrics article{flex-basis:45%}.event{padding:12px}.visual-coordinate{font-size:9px}.contract code{font-size:11px}}
+
+#home #cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+#home #cards a{min-width:0;padding:12px}
+#home #cards h2{overflow-wrap:anywhere}
+#home #cards a:after{opacity:.45}
+.contract code{min-width:0;word-break:break-all}
+@media(min-width:1100px) and (min-height:720px){
+ #home:not([hidden]){display:grid;grid-template-rows:minmax(0,1fr) auto auto auto auto auto auto;gap:6px;padding-block:10px}
+ .hero{max-height:none;min-height:0}
+ .visual #core,.visual #core3d{height:clamp(190px,32dvh,600px)}
+ .hero h1{font-size:clamp(36px,4.7vw,100px)}
+ .hero p{margin:8px 0}
+ .event{padding:9px 14px}
+ .timeline,.contract,.metrics,#home #cards,.workspace-label{margin:0}
+ .metrics article{padding:9px 12px}
+ #home #cards a{padding:9px 10px}
+}
+@media(max-width:1099px){#home #cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){#home #cards{grid-template-columns:repeat(2,minmax(0,1fr))}.contract code{flex-basis:100%}.timeline span{flex-basis:calc(50% - 8px)}}
+@media(max-width:350px){#home #cards{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){button,.button,.cards a{transition:none!important;transform:none!important}}
