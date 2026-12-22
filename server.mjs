@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {genesisState,publicConfig} from './genesis.mjs';
-const status=async()=>({status:'ok',mode:'stateless',state:'PRE_GENESIS'});
+const status=async()=>({status:'ok',mode:'stateless',state:genesisState().status});
 const blocks=async()=>[],chain=async()=>[],findBlock=async()=>null;
 import {manifest,manifestHash,validateChain,recordId,merkleProof,verifyProof} from './protocol.mjs';
 import {verifyHeader} from './pow.mjs';
