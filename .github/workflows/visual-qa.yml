@@ -1,7 +1,7 @@
 name: Genesis visual QA
 on:
   push:
-    branches: [genesis-2027, main, phase-01-stateless]
+    branches: [genesis-2027, main, phase-01-stateless, phase-03-premium-home]
   workflow_dispatch:
 jobs:
   visual:
@@ -13,7 +13,7 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm test
-      - run: npm install --no-save playwright
+      - run: npm install --no-save playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: |
           node server.mjs > server.log 2>&1 &
