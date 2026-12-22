@@ -47,3 +47,5 @@ footer{padding-block:10px}
 @media(max-width:650px){#home #cards{grid-template-columns:repeat(2,minmax(0,1fr))}.contract code{flex-basis:100%}.timeline span{flex-basis:calc(50% - 8px)}}
 @media(max-width:350px){#home #cards{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){button,.button,.cards a{transition:none!important;transform:none!important}}
+
+.visual{background:radial-gradient(ellipse,#ad631e18,transparent 65%),url('/genesis-chamber.svg') center/cover no-repeat}.module-icon{width:24px;height:24px;color:#ffb65c;display:block;margin-top:8px;filter:drop-shadow(0 0 5px #ffad4944)}#home #cards a{position:relative}#home #cards .module-icon{position:absolute;right:12px;top:8px;margin:0}#home #cards small{display:block;padding-right:25px}@media(max-height:800px) and (min-width:1100px){#home #cards .module-icon{width:18px;height:18px}}
