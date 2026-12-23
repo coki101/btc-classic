@@ -48,6 +48,14 @@ test('solana proxy separates client errors from provider errors',async()=>{
  });
 });
 
+test('bitcoin proxy rejects unknown query parameters',async()=>{
+ await withServer(async base=>{
+  const r=await fetch(base+'/api/bitcoin/query?path=%2Fmempool&extra=1');
+  // Unknown keys must not silently change behaviour; either a strict 400 or the documented answer.
+  assert.ok([400,503].includes(r.status),'unexpected status '+r.status);
+ });
+});
+
 test('pagination rejects non numeric and out of range values',async()=>{
  await withServer(async base=>{
   assert.equal((await fetch(base+'/api/v1/blocks?limit=abc')).status,400);

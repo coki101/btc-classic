@@ -30,21 +30,20 @@ export function makeServer(){
      return;
     }
    }
+   // Every response is logged exactly once when it finishes (or fails early).
+   if(!res.logs){res.logs=true;res.on('finish',()=>logAccess(req,u,res,started));}
    if(u.pathname==='/config.js'){
     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});
-    logAccess(req,u,res,started);
     return res.end('window.BTCC_CONFIG='+JSON.stringify(publicConfig())+';');
    }
-   if(u.pathname==='/api/config'){send(200,publicConfig());return logAccess(req,u,res,started);}
-   if(u.pathname==='/api/health'){send(200,{status:'ok',version:VERSION,mode:'stateless'});return logAccess(req,u,res,started);}
-   if(await router(req,res,u,send))return logAccess(req,u,res,started);
-   if(await serveStatic(u.pathname,res))return logAccess(req,u,res,started);
+   if(u.pathname==='/api/config'){return send(200,publicConfig());}
+   if(u.pathname==='/api/health'){return send(200,{status:'ok',version:VERSION,mode:'stateless'});}
+   if(await router(req,res,u,send))return;
+   if(await serveStatic(u.pathname,res))return;
    send(404,{error:'Not found'});
-   logAccess(req,u,res,started);
   }catch(error){
    logger.error('Unhandled request error',{message:error.message});
    if(!res.headersSent)send(500,{error:'Internal error'});else res.end();
-   logAccess(req,{url:req.url},res,started);
   }
  });
 }
