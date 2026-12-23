@@ -1,23 +1,65 @@
-import {createCache} from './network-cache.mjs';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
-import {genesisState,publicConfig} from './genesis.mjs';
-const status=async()=>({status:'ok',mode:'stateless',state:genesisState().status});
-// No official chain has been published. Never synthesize blocks.
-const blocks=async()=>[],chain=async()=>[],findBlock=async()=>null;
-import {manifest,manifestHash,validateChain,recordId,merkleProof,verifyProof} from './protocol.mjs';
-import {verifyHeader} from './pow.mjs';
-const files=new Map(Object.entries({'/':'index.html','/index.html':'index.html','/style.css':'style.css','/app.js':'app.js','/labs.js':'labs.js','/config.js':'config.js','/logo.svg':'logo.svg','/legacy.html':'legacy.html','/nexus.js':'nexus.js','/genesis.js':'genesis.js','/genesis.css':'genesis.css','/core3d.js':'core3d.js','/vendor/three.module.js':'node_modules/three/build/three.module.js','/genesis-emblem.svg':'genesis-emblem.svg'}));
-const mime={html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',svg:'image/svg+xml'};
-async function upstream(urls,options={}){for(const url of urls){try{const r=await fetch(url,{...options,signal:AbortSignal.timeout(4500)});if(!r?.ok){console.warn('Upstream HTTP',new URL(url).hostname,r?.status||'no response');continue;}const raw=await r.text();let data;try{data=JSON.parse(raw);}catch{if(/^[a-f0-9]{64}$/.test(raw.trim()))data=raw.trim();else continue;}if(data?.error)continue;if(options.method==='POST'&&(!data||!Object.hasOwn(data,'result')))continue;return data;}catch(e){console.warn('Upstream failure',new URL(url).hostname,e.name,e.cause?.code||'');}}throw Error('Upstream providers unavailable');}
-const btcPaths=/^\/(?:blocks(?:\/tip\/height)?|block-height\/\d{1,10}|block\/[a-f0-9]{64}|tx\/[a-f0-9]{64}|address\/[a-zA-Z0-9]{20,100}|v1\/fees\/recommended|mempool|v1\/mining\/hashrate\/3d)$/;
-const bitcoinCache=new Map(),bitcoinPending=new Map();
-async function bitcoin(path){if(!btcPaths.test(path))throw Error('Invalid Bitcoin query');const cached=bitcoinCache.get(path);if(cached&&Date.now()-cached.time<60000)return cached.value;if(bitcoinPending.has(path))return bitcoinPending.get(path);const task=(async()=>{let value;if(path==='/v1/mining/hashrate/3d'){value=await Promise.any([upstream(['https://mempool.space/api'+path]).then(d=>d.currentHashrate),upstream(['https://api.blockchain.info/charts/hash-rate?timespan=2days&format=json']).then(d=>d.values?.at(-1)?.y*1e12),upstream(['https://api.blockchair.com/bitcoin/stats']).then(d=>Number(d.data?.hashrate_24h))].map(p=>p.then(n=>{if(!Number.isFinite(n)||n<=0)throw Error('Invalid hashrate');return {currentHashrate:n};})));}else if(path==='/blocks/tip/height'){value=await Promise.any([upstream(['https://mempool.space/api'+path]),upstream(['https://blockstream.info/api'+path]),upstream(['https://blockchain.info/q/getblockcount']),upstream(['https://api.blockcypher.com/v1/btc/main']).then(d=>d.height),upstream(['https://api.blockchair.com/bitcoin/stats']).then(d=>d.data?.blocks)].map(p=>p.then(n=>{if(!Number.isSafeInteger(n)||n<0)throw Error('Invalid height');return n;})));}else{const urls=['https://mempool.space/api'+path];if(!path.startsWith('/v1/'))urls.push('https://blockstream.info/api'+path);value=await upstream(urls);}if(bitcoinCache.size>=256)bitcoinCache.delete(bitcoinCache.keys().next().value);bitcoinCache.set(path,{value,time:Date.now()});return value;})();bitcoinPending.set(path,task);try{return await task;}finally{bitcoinPending.delete(path);}}
-async function solanaProvider(method,params){if(!['getSlot','getBalance','getTransaction','getTokenSupply'].includes(method)||!Array.isArray(params)||params.length>2)throw Error('Invalid RPC query');if(method==='getSlot'?params.length!==0:typeof params[0]!=='string'||!/^[1-9A-HJ-NP-Za-km-z]{32,88}$/.test(params[0]))throw Error('Invalid RPC parameters');const urls=[process.env.SOLANA_RPC_URL,'https://solana-rpc.publicnode.com','https://api.mainnet-beta.solana.com','https://rpc.ankr.com/solana'].filter(Boolean);const data=await upstream(urls,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});return data.result;}
+import {publicConfig} from './genesis.mjs';
+import {makeRouter} from './lib/api.mjs';
+import {serveStatic} from './lib/static.mjs';
+import {securityHeaders,VERSION} from './lib/config.mjs';
+import {createRateLimiter} from './lib/rate-limit.mjs';
+import {logger} from './lib/log.mjs';
 
-const readTelemetry=createCache({ttl:60000,maxStale:900000});
-const readSlot=createCache({ttl:10000,maxStale:0});
-async function solana(method,params){if(method==='getSlot'&&Array.isArray(params)&&params.length===0)return (await readSlot('slot',async()=>{const v=await solanaProvider(method,params);if(!Number.isSafeInteger(v)||v<0)throw Error('Invalid slot');return v;})).value;return solanaProvider(method,params);}
-async function telemetry(){const read=(key,path)=>readTelemetry(key,()=>bitcoin(path)).catch(()=>({value:null,timestamp:null,state:'unavailable'}));const [height,hashrate]=await Promise.all([read('height','/blocks/tip/height'),read('hashrate','/v1/mining/hashrate/3d')]);return {height:height.value,hashrate:hashrate.value?.currentHashrate??null,metadata:{height:{timestamp:height.timestamp,state:height.state},hashrate:{timestamp:hashrate.timestamp,state:hashrate.state}}};}
-export function makeServer(){return createServer(async(req,res)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(obj));};try{const u=new URL(req.url,'http://localhost');if(req.method!=='GET')return send(405,{error:'Method not allowed'});if(u.pathname==='/api/v1/genesis/manifest')return send(200,{manifest,manifestHash,sealed:false});if(u.pathname==='/api/v1/protocol/status')return send(200,{network:manifest.network,version:'1.0.0-dev',armed:false,persistence:await status(),genesisBlock:null});if(u.pathname==='/api/v1/genesis/status'||u.pathname==='/api/v1/network/status'||u.pathname==='/api/v1/health'){const s=await status();return send(200,s);}if(u.pathname==='/api/v1/genesis/countdown')return send(200,{...genesisState(),persistence:await status()});if(u.pathname==='/api/v1/protocol/config')return send(200,manifest);if(u.pathname==='/api/v1/blocks'){const l=Number(u.searchParams.get('limit')||20),o=Number(u.searchParams.get('offset')||0);if(!Number.isInteger(l)||l<1||l>100||!Number.isSafeInteger(o)||o<0||o>10000)return send(400,{error:'Invalid pagination'});return send(200,await blocks(l,o));}if(u.pathname==='/api/v1/blocks/latest'){const a=await blocks(1);return send(a.length?200:404,a[0]||{error:'No blocks'});}const bm=u.pathname.match(/^\/api\/v1\/blocks\/(?:height\/(\d+)|([a-f0-9]{64}))$/);if(bm){const v=await findBlock(bm[1]||bm[2],!!bm[1]);return send(v?200:404,v||{error:'Block not found'});}if(u.pathname==='/api/v1/chain/validation'){const a=await chain();return send(200,{count:a.length,valid:a.length?validateChain(a):null,status:a.length?'CHECKED':'EMPTY'});}const tm=u.pathname.match(/^\/api\/v1\/transactions\/([a-f0-9]{64})(\/proof)?$/);if(tm){const a=await chain();for(const block of a){const i=block.records.findIndex(x=>recordId(x)===tm[1]);if(i>=0){const p=merkleProof(block.records,i);return send(200,tm[2]?{...p,verified:verifyProof(p.id,p.root,p.proof),blockHash:block.hash}:{id:p.id,record:block.records[i],blockHash:block.hash});}}return send(404,{error:'Record not found'});}if(u.pathname==='/api/v1/genesis/block')return send(404,{error:'No official genesis block generated'});if(u.pathname==='/api/genesis'){return send(200,{...genesisState(),mode:'stateless',protocolReady:false,armed:false,network:manifest.network});}if(u.pathname==='/api/bitcoin/query'){const path=u.searchParams.get('path')||'';if(!btcPaths.test(path))return send(400,{error:'Invalid Bitcoin query'});try{return send(200,await bitcoin(path));}catch{return send(503,{error:'Bitcoin providers unavailable'});}}if(u.pathname==='/api/solana/query'){try{return send(200,{result:await solana(u.searchParams.get('method'),JSON.parse(u.searchParams.get('params')||'[]'))});}catch{return send(503,{error:'Solana providers unavailable or invalid query'});}}if(u.pathname==='/api/bitcoin/metrics')return send(200,await telemetry());if(u.pathname==='/api/time')return send(200,{now:new Date().toISOString(),epoch:Date.now()});if(u.pathname==='/api/config')return send(200,publicConfig());if(u.pathname==='/config.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});return res.end('window.BTCC_CONFIG='+JSON.stringify(publicConfig())+';');}if(u.pathname==='/api/health')return send(200,{status:'ok',version:'4.0-alpha',mode:'stateless'});if(u.pathname==='/api/pow/verify'){try{return send(200,verifyHeader(u.searchParams.get('header')));}catch(e){return send(400,{error:e.message});}}const f=files.get(u.pathname);if(!f)return send(404,{error:'Not found'});const data=await readFile(new URL(f,import.meta.url));res.writeHead(200,{'Content-Type':mime[f.split('.').pop()]});res.end(data);}catch{return send(500,{error:'Internal error'});}});}
-if(process.argv[1]&&new URL('file://'+process.argv[1]).href===import.meta.url){makeServer().listen(Number(process.env.PORT||8080),'0.0.0.0');}
+const PROXY_PREFIXES=['/api/bitcoin/','/api/solana/'];
+const RATE_LIMIT={windowMs:60000,max:Number(process.env.RATE_LIMIT_MAX||120)};
+
+export function makeServer(){
+ const router=makeRouter();
+ const limit=createRateLimiter(RATE_LIMIT);
+ return createServer(async(req,res)=>{
+  const started=Date.now();
+  for(const [k,v] of Object.entries(securityHeaders))res.setHeader(k,v);
+  const send=(code,obj)=>{
+   res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});
+   res.end(JSON.stringify(obj));
+  };
+  try{
+   const u=new URL(req.url,'http://localhost');
+   if(PROXY_PREFIXES.some(p=>u.pathname.startsWith(p))){
+    const ip=req.socket.remoteAddress||'unknown';
+    if(!limit(ip)){
+     res.writeHead(429,{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':'60'});
+     res.end(JSON.stringify({error:'Rate limit exceeded'}));
+     logger.warn('Request rejected (429)',{path:u.pathname,ip});
+     return;
+    }
+   }
+   // Every response is logged exactly once when it finishes (or fails early).
+   if(!res.logs){res.logs=true;res.on('finish',()=>logAccess(req,u,res,started));}
+   if(u.pathname==='/config.js'){
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});
+    return res.end('window.BTCC_CONFIG='+JSON.stringify(publicConfig())+';');
+   }
+   if(u.pathname==='/api/config'){return send(200,publicConfig());}
+   if(u.pathname==='/api/health'){return send(200,{status:'ok',version:VERSION,mode:'stateless'});}
+   if(await router(req,res,u,send))return;
+   if(await serveStatic(u.pathname,res))return;
+   send(404,{error:'Not found'});
+  }catch(error){
+   logger.error('Unhandled request error',{message:error.message});
+   if(!res.headersSent)send(500,{error:'Internal error'});else res.end();
+  }
+ });
+}
+
+function logAccess(req,u,res,started){
+ let path='?';try{path=new URL(u.url,'http://localhost').pathname;}catch{}
+ logger.info('request',{method:req.method,path,status:res.statusCode,ms:Date.now()-started});
+}
+
+if(process.argv[1]&&new URL('file://'+process.argv[1]).href===import.meta.url){
+ const port=Number(process.env.PORT||8080);
+ const server=makeServer();
+ server.listen(port,'0.0.0.0',()=>logger.info('Server listening',{port,version:VERSION}));
+ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
+  logger.info('Shutting down',{signal});
+  server.close(()=>process.exit(0));
+  setTimeout(()=>process.exit(0),5000).unref();
+ });
+}
